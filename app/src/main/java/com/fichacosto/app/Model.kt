@@ -79,8 +79,8 @@ data class SalaryLine(
         }
 }
 
-private fun List<Line>.total(): Double = sumOf { it.amount ?: 0.0 }
-private fun List<SalaryLine>.total(): Double = sumOf { it.amount ?: 0.0 }
+private fun List<Line>.linesTotal(): Double = sumOf { it.amount ?: 0.0 }
+private fun List<SalaryLine>.salaryTotal(): Double = sumOf { it.amount ?: 0.0 }
 
 data class Ficha(
     val id: String = uid(),
@@ -150,22 +150,22 @@ data class Ficha(
     val isResale: Boolean get() = mode == "reventa"
 
     // ── Fila 1 ──
-    val r11: Double get() = materials.total() + inputs.total()
-    val r12: Double get() = fuels.total()
-    val r13: Double get() = energy.total()
+    val r11: Double get() = materials.linesTotal() + inputs.linesTotal()
+    val r12: Double get() = fuels.linesTotal()
+    val r13: Double get() = energy.linesTotal()
     val r14: Double get() = n(water)
     val f1: Double get() = r11 + r12 + r13 + r14
     // ── Fila 2 y 3 ──
-    val f2: Double get() = labor.total()
+    val f2: Double get() = labor.salaryTotal()
     val f3: Double get() = n(depDirect) + n(maintDirect) + n(amortIntang)
     // ── Fila 4 ──
-    val s41: Double get() = assocSalaries.total()
+    val s41: Double get() = assocSalaries.salaryTotal()
     val f4: Double get() = s41 + n(depAssoc) + n(maintAssoc)
     val costoTotal: Double get() = f1 + f2 + f3 + f4
     // ── Filas 6 a 9 ──
-    val s61: Double get() = adminSalaries.total()
+    val s61: Double get() = adminSalaries.salaryTotal()
     val f6: Double get() = s61 + n(adminOther)
-    val s71: Double get() = distSalaries.total()
+    val s71: Double get() = distSalaries.salaryTotal()
     val f7: Double get() = s71 + n(distOther)
     val f8: Double get() = n(bankFees) + n(insurance)
     val f9: Double get() = n(osde)
