@@ -10,7 +10,6 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val fichas = mutableStateListOf<Ficha>()
@@ -36,14 +35,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun duplicate(id: String) {
         val src = fichas.firstOrNull { it.id == id } ?: return
-        fichas.add(0, src.copy(
-            id = UUID.randomUUID().toString(),
-            product = src.product + " (copia)",
-            materials = src.materials.map { it.copy(id = UUID.randomUUID().toString()) },
-            labor = src.labor.map { it.copy(id = UUID.randomUUID().toString()) },
-            otherDirect = src.otherDirect.map { it.copy(id = UUID.randomUUID().toString()) },
-            associated = src.associated.map { it.copy(id = UUID.randomUUID().toString()) }
-        ))
+        fichas.add(0, src.cloned())
         persist()
     }
 

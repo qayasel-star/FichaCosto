@@ -259,7 +259,7 @@ private fun FichaCard(f: Ficha, onOpen: () -> Unit, onDuplicate: () -> Unit, onD
 @Composable
 fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val priceLabel = if (f.salesTaxRate > 0) "Precio final" else if (f.isResale || f.unitPrice != null) "Precio unitario" else "Precio total"
+    val priceLabel = if (f.isResale) "Precio de venta" else "Precio o tarifa"
     Scaffold(
         modifier = Modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -322,59 +322,147 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                             label = { Text("Reventa") }
                         )
                     }
+                    if (!f.isResale) {
+                        Field("Entidad o empresa", f.entity, { onChange(f.copy(entity = it)) })
+                        Field("Órgano u organismo", f.organism, { onChange(f.copy(organism = it)) })
+                    }
                     Field(if (f.isResale) "Producto" else "Producto o servicio", f.product, { onChange(f.copy(product = it)) })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Field("Fecha", f.date, { onChange(f.copy(date = it)) }, Modifier.weight(1f))
+                        if (!f.isResale) {
+                            Field("Código", f.code, { onChange(f.copy(code = it)) }, Modifier.weight(1f))
+                        } else {
+                            Field("Fecha", f.date, { onChange(f.copy(date = it)) }, Modifier.weight(1f))
+                        }
                         Field("Unidad de medida", f.unitMeasure, { onChange(f.copy(unitMeasure = it)) }, Modifier.weight(1f))
                     }
                     if (!f.isResale) {
-                        Field("Cantidad producida", f.qtyProduced, { onChange(f.copy(qtyProduced = it)) }, number = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Field("Fecha", f.date, { onChange(f.copy(date = it)) }, Modifier.weight(1f))
+                            Field("Cant. de U.F. a producir", f.qtyProduced, { onChange(f.copy(qtyProduced = it)) }, Modifier.weight(1f), number = true)
+                        }
+                        Field("Nivel de producción: % de utilización de la capacidad", f.capacity, { onChange(f.copy(capacity = it)) }, number = true)
+                        Text(
+                            "La ficha se calcula por unidad física (U.F.): cada valor es el costo de producir una unidad.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
             if (!f.isResale) {
-                item { SectionEditor("1", "Gasto material (consumo)", f.materials, f.f1) { onChange(f.copy(materials = it)) } }
-                item { SectionEditor("2", "Salario directo", f.labor, f.f2) { onChange(f.copy(labor = it)) } }
-                item { SectionEditor("3", "Otros gastos directos", f.otherDirect, f.f3) { onChange(f.copy(otherDirect = it)) } }
-                item { SectionEditor("4", "Gastos asociados a la producción o servicio", f.associated, f.f4) { onChange(f.copy(associated = it)) } }
                 item {
-                    SectionCard("G", "Gastos (filas 6 a 10)", f.totalGastos.money(), startExpanded = false) {
-                        Field("6 · Generales y de administración", f.general, { onChange(f.copy(general = it)) }, number = true)
-                        Field("7 · Distribución y venta", f.distribution, { onChange(f.copy(distribution = it)) }, number = true)
-                        Field("8 · Financieros", f.financial, { onChange(f.copy(financial = it)) }, number = true)
-                        Field("9 · Otros gastos", f.otherExp, { onChange(f.copy(otherExp = it)) }, number = true)
-                        Field("10 · Tributarios", f.tax, { onChange(f.copy(tax = it)) }, number = true)
+                    SectionCard("1", "Gasto material", f.f1.money()) {
+                        LinesBlock("1.1 Materiales y materias primas", f.materials, "Norma", "Precio", true) { onChange(f.copy(materials = it)) }
+                        LinesBlock("1.1 Insumos (agujas, hilos y otros)", f.inputs, "Norma", "Precio", true) { onChange(f.copy(inputs = it)) }
+                        LinesBlock("1.2 Combustibles y lubricantes", f.fuels, "Litros", "Precio", true) { onChange(f.copy(fuels = it)) }
+                        LinesBlock("1.3 Energía eléctrica", f.energy, "kW", "Precio", false) { onChange(f.copy(energy = it)) }
+                        Field("1.4 Agua (importe)", f.water, { onChange(f.copy(water = it)) }, number = true)
                     }
                 }
                 item {
-                    SectionCard("$", "Utilidad y precio", f.price?.money()) {
+                    SectionCard("2", "Salario directo o retribución directa", f.f2.money()) {
+                        SalaryBlock(null, f.labor) { onChange(f.copy(labor = it)) }
+                    }
+                }
+                item {
+                    SectionCard("3", "Otros gastos directos", f.f3.money(), startExpanded = false) {
+                        Field("3.1 Depreciación de activos fijos directos a la producción", f.depDirect, { onChange(f.copy(depDirect = it)) }, number = true)
+                        Field("3.2 Mantenimientos y reparaciones", f.maintDirect, { onChange(f.copy(maintDirect = it)) }, number = true)
+                        Field("3.3 Amortización de activos fijos intangibles", f.amortIntang, { onChange(f.copy(amortIntang = it)) }, number = true)
+                    }
+                }
+                item {
+                    SectionCard("4", "Gastos asociados a la producción", f.f4.money(), startExpanded = false) {
+                        SalaryBlock("4.1 Salarios", f.assocSalaries) { onChange(f.copy(assocSalaries = it)) }
+                        Field("4.2 Depreciación de activos fijos asociados", f.depAssoc, { onChange(f.copy(depAssoc = it)) }, number = true)
+                        Field("4.3 Mantenimientos y reparaciones", f.maintAssoc, { onChange(f.copy(maintAssoc = it)) }, number = true)
+                    }
+                }
+                item {
+                    SectionCard("6", "Gastos generales y de administración", f.f6.money(), startExpanded = false) {
+                        SalaryBlock("6.1 Salarios", f.adminSalaries) { onChange(f.copy(adminSalaries = it)) }
+                        Field("Otros gastos generales y de administración", f.adminOther, { onChange(f.copy(adminOther = it)) }, number = true)
+                    }
+                }
+                item {
+                    SectionCard("7", "Gastos de distribución y venta", f.f7.money(), startExpanded = false) {
+                        SalaryBlock("7.1 Salarios", f.distSalaries) { onChange(f.copy(distSalaries = it)) }
+                        Field("Otros gastos de distribución y venta", f.distOther, { onChange(f.copy(distOther = it)) }, number = true)
+                    }
+                }
+                item {
+                    SectionCard("8", "Gastos financieros", (f.f8 + f.f9).money(), startExpanded = false) {
+                        Field("8.1 Comisiones bancarias", f.bankFees, { onChange(f.copy(bankFees = it)) }, number = true)
+                        Field("8.2 Primas del seguro", f.insurance, { onChange(f.copy(insurance = it)) }, number = true)
+                        Field("9 Gastos por financiamiento entregado a la OSDE", f.osde, { onChange(f.copy(osde = it)) }, number = true)
+                    }
+                }
+                item {
+                    SectionCard("10", "Gastos tributarios", f.f10.money(), startExpanded = false) {
                         Text(
-                            "Tipo de actividad (tasa máxima de referencia)",
-                            style = MaterialTheme.typography.labelLarge,
+                            "Se calculan sobre los salarios de las filas 2, 4.1, 6.1 y 7.1 (base: ${f.salaryBase.money()}). Las tasas del modelo son editables.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        RateRow("10.1 Seguridad Social (%)", f.ssRate, f.t101) { onChange(f.copy(ssRate = it)) }
+                        RateRow("10.2 SS a corto plazo (%)", f.ssShortRate, f.t102) { onChange(f.copy(ssShortRate = it)) }
+                        RateRow("10.3 Fuerza de trabajo (%)", f.laborTaxRate, f.t103) { onChange(f.copy(laborTaxRate = it)) }
+                        SalesTaxBlock(f, onChange)
+                        Kv("10.4 Importe del impuesto sobre ventas", f.t104.money())
+                    }
+                }
+                item {
+                    SectionCard("$", "Precio y utilidad", f.shown?.money()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Act.keys.take(2).forEach { k ->
-                                FilterChip(
-                                    selected = f.activity == k,
-                                    onClick = { onChange(f.copy(activity = k, rate = Act.rate(k))) },
-                                    label = { Text(Act.chip(k)) }
-                                )
-                            }
+                            FilterChip(
+                                selected = f.priceMode == "rate",
+                                onClick = { onChange(f.copy(priceMode = "rate")) },
+                                label = { Text("Calcular precio") }
+                            )
+                            FilterChip(
+                                selected = f.priceMode == "price",
+                                onClick = { onChange(f.copy(priceMode = "price")) },
+                                label = { Text("Ya tengo el precio") }
+                            )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Act.keys.drop(2).forEach { k ->
-                                FilterChip(
-                                    selected = f.activity == k,
-                                    onClick = { onChange(f.copy(activity = k, rate = Act.rate(k))) },
-                                    label = { Text(Act.chip(k)) }
-                                )
+                        if (f.priceMode == "rate") {
+                            Text(
+                                "Tipo de actividad (tasa máxima de referencia)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Act.keys.take(2).forEach { k ->
+                                    FilterChip(
+                                        selected = f.activity == k,
+                                        onClick = { onChange(f.copy(activity = k, rate = Act.rate(k))) },
+                                        label = { Text(Act.chip(k)) }
+                                    )
+                                }
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Act.keys.drop(2).forEach { k ->
+                                    FilterChip(
+                                        selected = f.activity == k,
+                                        onClick = { onChange(f.copy(activity = k, rate = Act.rate(k))) },
+                                        label = { Text(Act.chip(k)) }
+                                    )
+                                }
+                            }
+                            Field("Tasa de utilidad (%)", f.rate, { onChange(f.copy(rate = it)) }, number = true)
+                        } else {
+                            Field("14 · Precio o tarifa", f.manualPrice, { onChange(f.copy(manualPrice = it)) }, number = true)
+                            Field("15 · Precio o tarifa unitario ajustado (si es distinto)", f.adjPrice, { onChange(f.copy(adjPrice = it)) }, number = true)
+                            Text(
+                                "La utilidad (fila 13) se calcula como precio menos total de costos y gastos.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Field("Tasa de utilidad (%)", f.rate, { onChange(f.copy(rate = it)) }, number = true)
+                        Field("16 · Datos sobre precios de referencia", f.refPrices, { onChange(f.copy(refPrices = it)) }, singleLine = false, minLines = 2)
                         Field("Tope municipal por unidad (opcional)", f.cap, { onChange(f.copy(cap = it)) }, number = true)
+                        StateBlock(f, onChange)
                         CoefAlert(f)
-                        TaxAndStateBlock(f, onChange)
                         CapAlert(f)
                         StateAlert(f)
                         PriceSummary(f)
@@ -394,7 +482,7 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                     }
                 }
                 item {
-                    SectionCard("2", "Margen y precio", f.price?.money()) {
+                    SectionCard("2", "Margen y precio", f.shown?.money()) {
                         Text(
                             "Margen comercial autorizado en tu territorio, aplicado sobre costo + gastos",
                             style = MaterialTheme.typography.labelLarge,
@@ -410,8 +498,9 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                             }
                         }
                         Field("Margen comercial (%)", f.margin, { onChange(f.copy(margin = it)) }, number = true)
+                        SalesTaxBlock(f, onChange)
                         Field("Tope municipal por unidad (opcional)", f.cap, { onChange(f.copy(cap = it)) }, number = true)
-                        TaxAndStateBlock(f, onChange)
+                        StateBlock(f, onChange)
                         CapAlert(f)
                         StateAlert(f)
                         PriceSummary(f)
@@ -421,8 +510,10 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
             item {
                 SectionCard("N", "Notas y firmas", null, startExpanded = false) {
                     Field("Notas y observaciones", f.notes, { onChange(f.copy(notes = it)) }, singleLine = false, minLines = 3, ime = ImeAction.Default)
-                    Field("Confeccionado por", f.madeBy, { onChange(f.copy(madeBy = it)) })
-                    Field("Aprobado por", f.approvedBy, { onChange(f.copy(approvedBy = it)) }, ime = ImeAction.Done)
+                    Field("Elaborado por", f.madeBy, { onChange(f.copy(madeBy = it)) })
+                    Field("Cargo", f.madeRole, { onChange(f.copy(madeRole = it)) })
+                    Field("Aprobado por", f.approvedBy, { onChange(f.copy(approvedBy = it)) })
+                    Field("Cargo", f.approvedRole, { onChange(f.copy(approvedRole = it)) }, ime = ImeAction.Done)
                     Text(
                         "Herramienta de cálculo basada en el modelo de ficha de costos y gastos. No sustituye al contador, a la ONAT ni a la Dirección de Finanzas y Precios; verifica siempre la norma vigente.",
                         style = MaterialTheme.typography.bodySmall,
@@ -433,6 +524,187 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
         }
     }
 }
+
+// ───────────────────────── Bloques de entrada ─────────────────────────
+
+@Composable
+private fun RateRow(label: String, value: String, amount: Double, onValue: (String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Field(label, value, onValue, Modifier.weight(1f), number = true)
+        Text(amount.money(), fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SalesTaxBlock(f: Ficha, onChange: (Ficha) -> Unit) {
+    Text(
+        "Impuesto sobre las ventas minoristas (% del precio)",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("0" to "Sin impuesto", "10" to "TCP 10 %", "11" to "Mipyme 11 %").forEach { (v, l) ->
+            FilterChip(
+                selected = f.salesTax.trim() == v,
+                onClick = { onChange(f.copy(salesTax = v)) },
+                label = { Text(l) }
+            )
+        }
+    }
+    Field("10.4 Ventas minoristas (%)", f.salesTax, { onChange(f.copy(salesTax = it)) }, number = true)
+    Text(
+        "Grava el ingreso: el precio ya lo incluye y se obtiene dividiendo entre (1 − tasa). El modelo oficial usa 10 %. Mipyme 11 % = 10 % de ventas + 1 % de contribución territorial. Confirma las tasas del año con la ONAT.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun StateBlock(f: Ficha, onChange: (Ficha) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text("Venta a una entidad estatal", style = MaterialTheme.typography.titleSmall)
+        Switch(checked = f.stateSale, onCheckedChange = { onChange(f.copy(stateSale = it)) })
+    }
+    if (f.stateSale) {
+        Field("Utilidad máxima sobre costos y gastos (%)", f.stateLimit, { onChange(f.copy(stateLimit = it)) }, number = true)
+        Text(
+            "Referencia: el MFP indicó un máximo de 15 % en consultas de 2026; otras fuentes citan 30 % (Res. 209/2024). Confirma cuál aplica a tu contrato.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun LinesBlock(
+    subtitle: String,
+    lines: List<Line>,
+    qtyLabel: String,
+    costLabel: String,
+    showUm: Boolean,
+    onChange: (List<Line>) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(subtitle, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(lines.sumOf { it.amount ?: 0.0 }.money(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        }
+        lines.forEachIndexed { i, l ->
+            key(l.id) {
+                LineCard(
+                    l, qtyLabel, costLabel, showUm,
+                    onChange = { n -> onChange(lines.toMutableList().also { list -> list[i] = n }) },
+                    onDelete = { onChange(lines.filterIndexed { idx, _ -> idx != i }) }
+                )
+            }
+        }
+        FilledTonalButton(onClick = { onChange(lines + Line()) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Añadir fila")
+        }
+    }
+}
+
+@Composable
+private fun LineCard(
+    l: Line,
+    qtyLabel: String,
+    costLabel: String,
+    showUm: Boolean,
+    onChange: (Line) -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Field("Concepto", l.concept, { onChange(l.copy(concept = it)) }, Modifier.weight(1f))
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, "Quitar fila", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showUm) Field("UM", l.um, { onChange(l.copy(um = it)) }, Modifier.weight(0.8f))
+                Field(qtyLabel, l.qty, { onChange(l.copy(qty = it)) }, Modifier.weight(1f), number = true)
+                Field(costLabel, l.unitCost, { onChange(l.copy(unitCost = it)) }, Modifier.weight(1f), number = true)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Respaldo (factura)", l.support, { onChange(l.copy(support = it)) }, Modifier.weight(1.4f))
+                Column(Modifier.weight(0.9f), horizontalAlignment = Alignment.End) {
+                    Text("Importe", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(l.amount?.money() ?: "—", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SalaryBlock(subtitle: String?, lines: List<SalaryLine>, onChange: (List<SalaryLine>) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(subtitle ?: "Operaciones y trabajadores", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(lines.sumOf { it.amount ?: 0.0 }.money(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        }
+        lines.forEachIndexed { i, l ->
+            key(l.id) {
+                SalaryCard(
+                    l,
+                    onChange = { n -> onChange(lines.toMutableList().also { list -> list[i] = n }) },
+                    onDelete = { onChange(lines.filterIndexed { idx, _ -> idx != i }) }
+                )
+            }
+        }
+        FilledTonalButton(onClick = { onChange(lines + SalaryLine()) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Añadir operación o cargo")
+        }
+        Text(
+            "Gasto = trabajadores × (salario + pagos adicionales) × norma de tiempo. Si dejas la norma vacía, se toma 1.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SalaryCard(l: SalaryLine, onChange: (SalaryLine) -> Unit, onDelete: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Field("Operación o cargo", l.op, { onChange(l.copy(op = it)) }, Modifier.weight(1f))
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, "Quitar fila", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Trabajadores", l.workers, { onChange(l.copy(workers = it)) }, Modifier.weight(1f), number = true)
+                Field("Categoría", l.category, { onChange(l.copy(category = it)) }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Grupo escala", l.scale, { onChange(l.copy(scale = it)) }, Modifier.weight(1f))
+                Field("Salario", l.salary, { onChange(l.copy(salary = it)) }, Modifier.weight(1f), number = true)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Pagos adic.", l.extra, { onChange(l.copy(extra = it)) }, Modifier.weight(1f), number = true)
+                Field("Norma (h)", l.hours, { onChange(l.copy(hours = it)) }, Modifier.weight(1f), number = true)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Gasto de salario", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(l.amount?.money() ?: "—", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+// ───────────────────────── Avisos y resumen ─────────────────────────
 
 @Composable
 private fun NoticeCard(text: String, warning: Boolean) {
@@ -469,47 +741,11 @@ private fun CapAlert(f: Ficha) {
     if (!f.overCap) return
     val atCap = f.profitAtCap
     NoticeCard(
-        "Tu precio de venta (${f.finalUnit?.money()}) supera el tope municipal (${f.capValue?.money()})." +
-            (if (atCap != null) " Si vendes al tope, la ganancia por unidad sería ${atCap.money()}." else "") +
+        "Tu precio de venta (${f.unitPrice?.money()}) supera el tope municipal (${f.capValue?.money()})." +
+            (if (atCap != null) " Si vendes al tope, la utilidad por unidad sería ${atCap.money()}." else "") +
             " Documenta la situación y consulta a la Dirección Municipal de Finanzas y Precios.",
         true
     )
-}
-
-@Composable
-private fun TaxAndStateBlock(f: Ficha, onChange: (Ficha) -> Unit) {
-    Text(
-        "Impuestos sobre ventas (% del ingreso)",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("0" to "Sin impuestos", "10" to "TCP 10 %", "11" to "Mipyme 11 %").forEach { (v, l) ->
-            FilterChip(
-                selected = f.salesTax.trim() == v,
-                onClick = { onChange(f.copy(salesTax = v)) },
-                label = { Text(l) }
-            )
-        }
-    }
-    Field("Impuestos sobre ventas (%)", f.salesTax, { onChange(f.copy(salesTax = it)) }, number = true)
-    Text(
-        "El impuesto grava el ingreso, así que el precio final se calcula dividiendo entre (1 − tasa). Mipyme 11 % = 10 % de ventas + 1 % de contribución territorial. Confirma las tasas del año con la ONAT.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("Venta a una entidad estatal", style = MaterialTheme.typography.titleSmall)
-        Switch(checked = f.stateSale, onCheckedChange = { onChange(f.copy(stateSale = it)) })
-    }
-    if (f.stateSale) {
-        Field("Utilidad máxima sobre costos y gastos (%)", f.stateLimit, { onChange(f.copy(stateLimit = it)) }, number = true)
-        Text(
-            "Referencia: el MFP indicó un máximo de 15 % en consultas de 2026; otras fuentes citan 30 % (Res. 209/2024). Confirma cuál aplica a tu contrato.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
 }
 
 @Composable
@@ -530,15 +766,13 @@ private fun StateAlert(f: Ficha) {
 @Composable
 private fun PriceSummary(f: Ficha) {
     val on = MaterialTheme.colorScheme.onPrimary
-    val taxed = f.salesTaxRate > 0
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
     ) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                if (taxed) "Precio final de venta (con impuestos)"
-                else if (f.isResale || f.unitPrice != null) "Precio unitario" else "Precio total",
+                if (f.isResale) "Precio de venta" else "Precio o tarifa unitario ajustado (fila 15)",
                 color = on.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge
             )
             Text(f.shown?.money() ?: "—", color = on, style = MaterialTheme.typography.headlineLarge)
@@ -548,25 +782,28 @@ private fun PriceSummary(f: Ficha) {
                 Kv("Utilidad por unidad", f.profit?.money() ?: "—", on)
                 Kv("Precio antes de impuestos", f.price?.money() ?: "—", on)
             } else {
-                Kv("Costo total (fila 5)", f.costoTotal.money(), on)
-                Kv("Total de gastos (fila 11)", f.totalGastos.money(), on)
-                Kv("Costos y gastos (fila 12)", f.costosYGastos.money(), on)
-                Kv("Base de la utilidad", f.utilityBase.money(), on)
-                Kv("Utilidad (fila 13)", f.utility?.money() ?: "—", on)
-                Kv("Precio total (fila 14)", f.price?.money() ?: "—", on)
-                Kv("Costo por unidad", f.unitCostValue?.money() ?: "—", on)
-                Kv("Precio por unidad", f.unitPrice?.money() ?: "—", on)
-            }
-            if (taxed) {
-                val base = f.unitPrice ?: f.price
-                val fin = f.shown
-                if (base != null && fin != null) {
-                    Kv("Impuestos (${f.salesTax.trim()} % del ingreso)", (fin - base).money(), on)
-                }
+                Kv("1 Gasto material", f.f1.money(), on)
+                Kv("2 Salario directo", f.f2.money(), on)
+                Kv("3 Otros gastos directos", f.f3.money(), on)
+                Kv("4 Gastos asociados", f.f4.money(), on)
+                Kv("5 Costo total", f.costoTotal.money(), on)
+                Kv("6 Generales y de administración", f.f6.money(), on)
+                Kv("7 Distribución y venta", f.f7.money(), on)
+                Kv("8 Gastos financieros", f.f8.money(), on)
+                Kv("9 Financiamiento a la OSDE", f.f9.money(), on)
+                Kv("10 Gastos tributarios", f.f10.money(), on)
+                Kv("11 Total de gastos", f.totalGastos.money(), on)
+                Kv("12 Total de costos y gastos", f.costosYGastos.money(), on)
+                Kv("13 Utilidad", f.utilityF?.money() ?: "—", on)
+                f.marginOnPrice?.let { Kv("Utilidad sobre el precio (%)", it.num2(), on) }
+                Kv("14 Precio o tarifa", f.price?.money() ?: "—", on)
+                f.lotValue?.let { Kv("Valor de la producción (precio × U.F.)", it.money(), on) }
             }
         }
     }
 }
+
+// ───────────────────────── Componentes ─────────────────────────
 
 @Composable
 fun SectionCard(
@@ -627,65 +864,6 @@ fun SectionCard(
         }
     }
 }
-
-@Composable
-fun SectionEditor(
-    number: String,
-    title: String,
-    lines: List<Line>,
-    subtotal: Double,
-    onChange: (List<Line>) -> Unit
-) {
-    SectionCard(number, title, subtotal.money()) {
-        lines.forEachIndexed { i, l ->
-            key(l.id) {
-                LineCard(
-                    l,
-                    onChange = { n -> onChange(lines.toMutableList().also { list -> list[i] = n }) },
-                    onDelete = { onChange(lines.filterIndexed { idx, _ -> idx != i }) }
-                )
-            }
-        }
-        FilledTonalButton(onClick = { onChange(lines + Line()) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Añadir fila")
-        }
-    }
-}
-
-@Composable
-private fun LineCard(l: Line, onChange: (Line) -> Unit, onDelete: () -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-    ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Field("Concepto", l.concept, { onChange(l.copy(concept = it)) }, Modifier.weight(1f))
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, "Quitar fila", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Field("Cant.", l.qty, { onChange(l.copy(qty = it)) }, Modifier.weight(1f), number = true)
-                Text("×", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Field("Costo", l.unitCost, { onChange(l.copy(unitCost = it)) }, Modifier.weight(1f), number = true)
-                Text("=", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(Modifier.weight(0.9f), horizontalAlignment = Alignment.End) {
-                    Text("Importe", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(l.amount?.money() ?: "—", fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
-            Field("Respaldo (factura o evidencia)", l.support, { onChange(l.copy(support = it)) })
-        }
-    }
-}
-
-// ───────────────────────── Componentes ─────────────────────────
 
 @Composable
 fun Stat(label: String, value: String, modifier: Modifier = Modifier, highlight: Boolean = false) {
