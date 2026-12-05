@@ -8,9 +8,22 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+
+/** Identidad de marca: tinta, esmeralda y oro. */
+object Brand {
+    val Ink = Color(0xFF071A17)
+    val EmeraldDeep = Color(0xFF064E45)
+    val Emerald = Color(0xFF0F766E)
+    val Gold = Color(0xFFE3B64F)
+    val GoldLight = Color(0xFFF6D77C)
+    val hero = Brush.linearGradient(listOf(Ink, EmeraldDeep, Emerald))
+    val badge = Brush.linearGradient(listOf(Emerald, EmeraldDeep))
+}
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0F766E),
@@ -58,10 +71,10 @@ private val DarkColors = darkColorScheme(
 
 private val base = Typography()
 private val AppTypography = base.copy(
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Bold),
+    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp),
+    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
     titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
 )
 
 private val AppShapes = Shapes(

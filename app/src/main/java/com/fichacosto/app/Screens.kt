@@ -6,6 +6,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,10 +107,11 @@ fun ListScreen(vm: MainViewModel) {
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { vm.newFicha() },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                containerColor = Brand.Ink,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(20.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = null)
+                Icon(Icons.Default.Add, contentDescription = null, tint = Brand.Gold)
                 Spacer(Modifier.width(8.dp))
                 Text("Nueva ficha", fontWeight = FontWeight.SemiBold)
             }
@@ -112,16 +119,15 @@ fun ListScreen(vm: MainViewModel) {
     ) { pad ->
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Fichas de costo", style = MaterialTheme.typography.headlineMedium)
+                        Text("Ficha de Costo", style = MaterialTheme.typography.headlineMedium)
                         Text(
-                            if (vm.fichas.isEmpty()) "Calcula costos y precios de venta"
-                            else "${vm.fichas.size} " + if (vm.fichas.size == 1) "ficha" else "fichas",
+                            "Costos y precios con precisión",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -147,7 +153,20 @@ fun ListScreen(vm: MainViewModel) {
                     }
                 }
             }
-            if (vm.fichas.isEmpty()) item { EmptyState() }
+            item { HeroCard(vm.fichas) }
+            if (vm.fichas.isEmpty()) {
+                item { EmptyState() }
+            } else {
+                item {
+                    Text(
+                        "RECIENTES",
+                        style = MaterialTheme.typography.labelMedium,
+                        letterSpacing = 2.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                    )
+                }
+            }
             items(vm.fichas, key = { it.id }) { f ->
                 FichaCard(
                     f,
@@ -174,20 +193,53 @@ fun ListScreen(vm: MainViewModel) {
 }
 
 @Composable
+private fun HeroCard(fichas: List<Ficha>) {
+    val prices = fichas.mapNotNull { it.shown }
+    val profits = fichas.mapNotNull { it.profit }
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brand.hero)
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color.White.copy(alpha = 0.06f), size.width * 0.55f, Offset(size.width * 1.0f, -size.height * 0.1f))
+            drawCircle(Brand.Gold.copy(alpha = 0.11f), size.width * 0.34f, Offset(size.width * 0.04f, size.height * 1.05f))
+        }
+        Column(Modifier.fillMaxWidth().padding(22.dp)) {
+            Text("RESUMEN", color = Brand.Gold, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "${fichas.size} " + if (fichas.size == 1) "ficha" else "fichas",
+                color = Color.White,
+                style = MaterialTheme.typography.headlineMedium
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth()) {
+                HeroStat("Precio medio", if (prices.isEmpty()) "—" else prices.average().money(), Modifier.weight(1.2f))
+                HeroStat("Utilidad media", if (profits.isEmpty()) "—" else profits.average().money(), Modifier.weight(1.2f))
+                HeroStat("Reventa", fichas.count { it.isResale }.toString(), Modifier.weight(0.8f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+        Text(value, color = Brand.GoldLight, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    }
+}
+
+@Composable
 private fun EmptyState() {
     Column(
-        Modifier.fillMaxWidth().padding(top = 56.dp),
+        Modifier.fillMaxWidth().padding(top = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            Modifier.size(84.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            Modifier.size(84.dp).background(Brand.badge, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                Icons.Default.Create, null,
-                Modifier.size(36.dp),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer
-            )
+            Icon(Icons.Default.Create, null, Modifier.size(36.dp), tint = Color.White)
         }
         Spacer(Modifier.height(16.dp))
         Text("Aún no tienes fichas", style = MaterialTheme.typography.titleMedium)
@@ -203,29 +255,58 @@ private fun EmptyState() {
 }
 
 @Composable
+private fun ModePill(label: String, resale: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (resale) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
+    ) {
+        Text(
+            label,
+            Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            color = if (resale) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    }
+}
+
+@Composable
 private fun FichaCard(f: Ficha, onOpen: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val initial = f.product.trim().firstOrNull()?.uppercase() ?: "F"
     Card(
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 16.dp)) {
+        Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 6.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(top = 8.dp)) {
+                Box(
+                    Modifier.size(44.dp).background(Brand.badge, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(initial, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
                         f.product.ifBlank { "(sin nombre)" },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        listOf(if (f.isResale) "Reventa" else Act.short(f.activity), f.date, f.unitMeasure)
-                            .filter { it.isNotBlank() }.joinToString("  ·  "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ModePill(if (f.isResale) "REVENTA" else "FICHA", f.isResale)
+                        Text(
+                            listOf(if (f.isResale) "" else Act.short(f.activity), f.date).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Más opciones") }
@@ -238,16 +319,19 @@ private fun FichaCard(f: Ficha, onOpen: () -> Unit, onDuplicate: () -> Unit, onD
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.padding(end = 8.dp)
-            ) {
-                Row(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Stat("Costo", f.costShown.money(), Modifier.weight(1f))
-                    Stat("Utilidad", f.profit?.money() ?: "—", Modifier.weight(1f))
-                    Stat(if (f.isResale || f.unitPrice != null) "Precio unit." else "Precio total", f.shown?.money() ?: "—", Modifier.weight(1.2f), highlight = true)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.Bottom) {
+                Stat("Costo", f.costShown.money(), Modifier.weight(1f))
+                Stat("Utilidad", f.profit?.money() ?: "—", Modifier.weight(1f))
+                Column(Modifier.weight(1.3f), horizontalAlignment = Alignment.End) {
+                    Text("Precio", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        f.shown?.money() ?: "—",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -282,22 +366,39 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
         },
         bottomBar = {
             Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-                shadowElevation = 10.dp
+                color = Brand.Ink,
+                shadowElevation = 16.dp,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth().navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Stat(if (f.isResale) "Costo + gastos" else "Costos y gastos", f.costShown.money(), Modifier.weight(1f))
-                    Stat(priceLabel, f.shown?.money() ?: "—", Modifier.weight(1f), highlight = true)
-                    Button(onClick = { PdfExporter.share(ctx, PdfExporter.export(ctx, f)) }) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (f.isResale) "Costo + gastos" else "Costos y gastos",
+                            fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f)
+                        )
+                        Text(f.costShown.money(), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1)
+                    }
+                    Column(Modifier.weight(1.2f)) {
+                        Text(priceLabel, fontSize = 11.sp, color = Brand.Gold.copy(alpha = 0.9f))
+                        Text(
+                            f.shown?.money() ?: "—",
+                            fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+                            color = Brand.GoldLight, maxLines = 1
+                        )
+                    }
+                    Button(
+                        onClick = { PdfExporter.share(ctx, PdfExporter.export(ctx, f)) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Brand.Gold, contentColor = Brand.Ink),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
                         Icon(Icons.Default.Share, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("PDF")
+                        Text("PDF", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -765,18 +866,19 @@ private fun StateAlert(f: Ficha) {
 
 @Composable
 private fun PriceSummary(f: Ficha) {
-    val on = MaterialTheme.colorScheme.onPrimary
-    Card(
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
-    ) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val on = Color.White
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brand.hero)) {
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color.White.copy(alpha = 0.05f), size.width * 0.55f, Offset(size.width, -size.height * 0.05f))
+            drawCircle(Brand.Gold.copy(alpha = 0.10f), size.width * 0.35f, Offset(size.width * 0.05f, size.height * 1.02f))
+        }
+        Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                if (f.isResale) "Precio de venta" else "Precio o tarifa unitario ajustado (fila 15)",
-                color = on.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge
+                if (f.isResale) "PRECIO DE VENTA" else "PRECIO O TARIFA UNITARIO AJUSTADO (FILA 15)",
+                color = Brand.Gold, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold
             )
-            Text(f.shown?.money() ?: "—", color = on, style = MaterialTheme.typography.headlineLarge)
-            HorizontalDivider(color = on.copy(alpha = 0.25f))
+            Text(f.shown?.money() ?: "—", color = Brand.GoldLight, style = MaterialTheme.typography.headlineLarge)
+            HorizontalDivider(color = on.copy(alpha = 0.2f))
             if (f.isResale) {
                 Kv("Costo + gastos", f.resaleCost.money(), on)
                 Kv("Utilidad por unidad", f.profit?.money() ?: "—", on)
@@ -816,9 +918,10 @@ fun SectionCard(
     var expanded by remember { mutableStateOf(startExpanded) }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column {
             Row(
@@ -826,16 +929,13 @@ fun SectionCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(32.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                    Modifier.size(32.dp).background(Brand.badge, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (number != null) {
-                        Text(number, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                        Text(number, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     } else {
-                        Icon(
-                            Icons.Default.Create, null, Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Icon(Icons.Default.Create, null, Modifier.size(16.dp), tint = Color.White)
                     }
                 }
                 Spacer(Modifier.width(12.dp))
