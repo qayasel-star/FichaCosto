@@ -6,6 +6,28 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.FabPosition
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -89,7 +111,8 @@ import androidx.compose.ui.unit.dp
 fun ListScreen(vm: MainViewModel) {
     var toDelete by remember { mutableStateOf<Ficha?>(null) }
     val ctx = LocalContext.current
-    var topMenu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    var menu by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val msg = try {
@@ -103,23 +126,48 @@ fun ListScreen(vm: MainViewModel) {
         }
     }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        floatingActionButtonPosition = FabPosition.Center,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { vm.newFicha() },
-                containerColor = Brand.Ink,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(20.dp)
+            Dock(
+                onNew = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    vm.newFicha()
+                },
+                onExport = {
+                    PdfExporter.shareFile(
+                        ctx, Storage.exportFile(ctx, vm.fichas.toList()),
+                        "application/json", "Copia de seguridad de fichas"
+                    )
+                }
             ) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = Brand.Gold)
-                Spacer(Modifier.width(8.dp))
-                Text("Nueva ficha", fontWeight = FontWeight.SemiBold)
+                Box {
+                    DockButton(Icons.Default.Settings, "Ajustes") { menu = true }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Tema: " + when (vm.themeMode) {
+                                        "light" -> "claro"
+                                        "dark" -> "oscuro"
+                                        else -> "automático"
+                                    }
+                                )
+                            },
+                            onClick = { vm.cycleTheme() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Importar copia de seguridad") },
+                            onClick = { menu = false; picker.launch(arrayOf("*/*")) }
+                        )
+                    }
+                }
             }
         }
     ) { pad ->
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 130.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -132,28 +180,21 @@ fun ListScreen(vm: MainViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Box {
-                        IconButton(onClick = { topMenu = true }) { Icon(Icons.Default.MoreVert, "Copia de seguridad") }
-                        DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Exportar copia de seguridad") },
-                                onClick = {
-                                    topMenu = false
-                                    PdfExporter.shareFile(
-                                        ctx, Storage.exportFile(ctx, vm.fichas.toList()),
-                                        "application/json", "Copia de seguridad de fichas"
-                                    )
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Importar copia de seguridad") },
-                                onClick = { topMenu = false; picker.launch(arrayOf("*/*")) }
-                            )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = glassFieldColor(),
+                        border = glassBorder()
+                    ) {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).background(Brand.Mint, CircleShape))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Funciona sin internet", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
-            item { HeroCard(vm.fichas) }
+            item { Reveal(0) { HeroCard(vm.fichas) } }
+            item { Reveal(1) { BentoRow(vm.fichas) } }
             if (vm.fichas.isEmpty()) {
                 item { EmptyState() }
             } else {
@@ -167,13 +208,15 @@ fun ListScreen(vm: MainViewModel) {
                     )
                 }
             }
-            items(vm.fichas, key = { it.id }) { f ->
-                FichaCard(
-                    f,
-                    onOpen = { vm.currentId = f.id },
-                    onDuplicate = { vm.duplicate(f.id) },
-                    onDelete = { toDelete = f }
-                )
+            itemsIndexed(vm.fichas, key = { _, f -> f.id }) { i, f ->
+                Reveal(i + 2) {
+                    FichaCard(
+                        f,
+                        onOpen = { vm.currentId = f.id },
+                        onDuplicate = { vm.duplicate(f.id) },
+                        onDelete = { toDelete = f }
+                    )
+                }
             }
         }
     }
@@ -193,30 +236,114 @@ fun ListScreen(vm: MainViewModel) {
 }
 
 @Composable
-private fun HeroCard(fichas: List<Ficha>) {
-    val prices = fichas.mapNotNull { it.shown }
-    val profits = fichas.mapNotNull { it.profit }
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brand.hero)
+private fun DockButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Icon(icon, contentDescription = desc, tint = Color.White.copy(alpha = 0.85f))
+    }
+}
+
+/** Barra flotante en forma de píldora con la acción principal. */
+@Composable
+private fun Dock(onNew: () -> Unit, onExport: () -> Unit, menu: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(34.dp),
+        color = Color(0xF2071A17),
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f))))
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            drawCircle(Color.White.copy(alpha = 0.06f), size.width * 0.55f, Offset(size.width * 1.0f, -size.height * 0.1f))
-            drawCircle(Brand.Gold.copy(alpha = 0.11f), size.width * 0.34f, Offset(size.width * 0.04f, size.height * 1.05f))
-        }
-        Column(Modifier.fillMaxWidth().padding(22.dp)) {
-            Text("RESUMEN", color = Brand.Gold, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "${fichas.size} " + if (fichas.size == 1) "ficha" else "fichas",
-                color = Color.White,
-                style = MaterialTheme.typography.headlineMedium
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth()) {
-                HeroStat("Precio medio", if (prices.isEmpty()) "—" else prices.average().money(), Modifier.weight(1.2f))
-                HeroStat("Utilidad media", if (profits.isEmpty()) "—" else profits.average().money(), Modifier.weight(1.2f))
-                HeroStat("Reventa", fichas.count { it.isResale }.toString(), Modifier.weight(0.8f))
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(onClick = onNew, shape = RoundedCornerShape(26.dp), color = Brand.Gold) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Add, null, Modifier.size(20.dp), tint = Brand.Ink)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Nueva ficha", color = Brand.Ink, fontWeight = FontWeight.SemiBold)
+                }
             }
+            DockButton(Icons.Default.Share, "Exportar copia de seguridad", onExport)
+            menu()
+        }
+    }
+}
+
+@Composable
+private fun HeroCard(fichas: List<Ficha>) {
+    val prices = fichas.mapNotNull { it.shown }.reversed().takeLast(8)
+    val avgPrice = if (prices.isEmpty()) null else prices.average()
+    HeroSurface {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text("PRECIO MEDIO", color = Brand.Gold, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                MoneyText(avgPrice, 42.sp, Color.White, animate = true)
+            }
+            Surface(shape = RoundedCornerShape(10.dp), color = Color.White.copy(alpha = 0.10f)) {
+                Text(
+                    "${fichas.size} " + if (fichas.size == 1) "ficha" else "fichas",
+                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Sparkline(prices, Modifier.fillMaxWidth().height(64.dp))
+    }
+}
+
+@Composable
+private fun BentoTile(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        colors = glassCardColors(),
+        elevation = glassElevation(),
+        border = glassBorder()
+    ) {
+        Column(Modifier.fillMaxSize().padding(14.dp), content = content)
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, color: Color, modifier: Modifier) {
+    BentoTile(modifier) {
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.titleMedium, color = color, maxLines = 1)
+    }
+}
+
+@Composable
+private fun BentoRow(fichas: List<Ficha>) {
+    val cost = fichas.sumOf { it.barCost.coerceAtLeast(0.0) }
+    val tax = fichas.sumOf { it.barTax.coerceAtLeast(0.0) }
+    val profit = fichas.sumOf { it.barProfit.coerceAtLeast(0.0) }
+    val total = cost + tax + profit
+    val pct = if (total > 0.0) (profit / total * 100).toInt() else 0
+    val profits = fichas.mapNotNull { it.profit }
+    Row(Modifier.fillMaxWidth().height(156.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        BentoTile(Modifier.weight(1f).fillMaxHeight()) {
+            Text("Composición media", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                DonutRing(cost, tax, profit, Modifier.size(92.dp), stroke = 10.dp) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$pct%", style = MaterialTheme.typography.titleMedium)
+                        Text("utilidad", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile(
+                "Costo medio",
+                if (fichas.isEmpty()) "—" else fichas.map { it.costShown }.average().money(),
+                MaterialTheme.colorScheme.onSurface, Modifier.weight(1f).fillMaxWidth()
+            )
+            StatTile(
+                "Utilidad media",
+                if (profits.isEmpty()) "—" else profits.average().money(),
+                Brand.Gold, Modifier.weight(1f).fillMaxWidth()
+            )
         }
     }
 }
@@ -274,23 +401,21 @@ private fun ModePill(label: String, resale: Boolean) {
 @Composable
 private fun FichaCard(f: Ficha, onOpen: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val initial = f.product.trim().firstOrNull()?.uppercase() ?: "F"
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val sc by animateFloatAsState(if (pressed) 0.98f else 1f, tween(120), label = "press")
     Card(
         onClick = onOpen,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+        interactionSource = src,
+        modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc },
+        shape = RoundedCornerShape(26.dp),
+        colors = glassCardColors(),
+        elevation = glassElevation(),
+        border = glassBorder()
     ) {
-        Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 6.dp, bottom = 16.dp)) {
+        Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 4.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(44.dp).background(Brand.badge, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(initial, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
+                DonutRing(f.barCost, f.barTax, f.barProfit, Modifier.size(52.dp), stroke = 6.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -298,6 +423,7 @@ private fun FichaCard(f: Ficha, onOpen: () -> Unit, onDuplicate: () -> Unit, onD
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ModePill(if (f.isResale) "REVENTA" else "FICHA", f.isResale)
                         Text(
@@ -319,20 +445,16 @@ private fun FichaCard(f: Ficha, onOpen: () -> Unit, onDuplicate: () -> Unit, onD
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().padding(end = 10.dp), verticalAlignment = Alignment.Bottom) {
-                Stat("Costo", f.costShown.money(), Modifier.weight(1f))
-                Stat("Utilidad", f.profit?.money() ?: "—", Modifier.weight(1f))
-                Column(Modifier.weight(1.3f), horizontalAlignment = Alignment.End) {
-                    Text("Precio", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        f.shown?.money() ?: "—",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    "Costo ${f.costShown.money()}  ·  Utilidad ${f.profit?.money() ?: "—"}",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                MoneyText(f.shown, 24.sp, MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -344,35 +466,60 @@ private fun FichaCard(f: Ficha, onOpen: () -> Unit, onDuplicate: () -> Unit, onD
 fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val priceLabel = if (f.isResale) "Precio de venta" else "Precio o tarifa"
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val navItems = if (!f.isResale) {
+        listOf("Resumen" to 0, "Datos" to 1, "Materiales" to 2, "Salarios" to 3, "Gastos" to 4, "Tributos" to 9, "Precio" to 10, "Notas" to 11)
+    } else {
+        listOf("Resumen" to 0, "Datos" to 1, "Costo" to 2, "Precio" to 3, "Notas" to 4)
+    }
+    val currentNav by remember(f.isResale) {
+        derivedStateOf { navItems.lastOrNull { it.second <= listState.firstVisibleItemIndex }?.second ?: 0 }
+    }
     Scaffold(
         modifier = Modifier.imePadding(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
+            Column {
             TopAppBar(
                 title = {
-                    Text(
-                        f.product.ifBlank { "Nueva ficha" },
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                    Column {
+                        Text(
+                            f.product.ifBlank { "Nueva ficha" },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            if (f.isResale) "Reventa" else "Ficha de costos · " + Act.short(f.activity),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
+            NavChips(navItems, currentNav) { idx ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch { listState.animateScrollToItem(idx) }
+            }
+            }
         },
         bottomBar = {
             Surface(
-                color = Brand.Ink,
-                shadowElevation = 16.dp,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(32.dp),
+                color = Color(0xF2071A17),
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f))))
             ) {
                 Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -385,16 +532,12 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                     }
                     Column(Modifier.weight(1.2f)) {
                         Text(priceLabel, fontSize = 11.sp, color = Brand.Gold.copy(alpha = 0.9f))
-                        Text(
-                            f.shown?.money() ?: "—",
-                            fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
-                            color = Brand.GoldLight, maxLines = 1
-                        )
+                        MoneyText(f.shown, 22.sp, Brand.GoldLight)
                     }
                     Button(
                         onClick = { PdfExporter.share(ctx, PdfExporter.export(ctx, f)) },
                         colors = ButtonDefaults.buttonColors(containerColor = Brand.Gold, contentColor = Brand.Ink),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(22.dp)
                     ) {
                         Icon(Icons.Default.Share, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -406,9 +549,40 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
     ) { pad ->
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item {
+                val tot = f.barCost.coerceAtLeast(0.0) + f.barTax.coerceAtLeast(0.0) + f.barProfit.coerceAtLeast(0.0)
+                val pct = if (tot > 0.0) (f.barProfit.coerceAtLeast(0.0) / tot * 100).toInt() else 0
+                HeroSurface {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (f.isResale) "PRECIO DE VENTA" else "PRECIO O TARIFA",
+                                color = Brand.Gold, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            MoneyText(f.shown, 44.sp, Brand.GoldLight, animate = true)
+                        }
+                        ProgressRing(f.completeness, Modifier.size(50.dp))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        DonutRing(f.barCost, f.barTax, f.barProfit, Modifier.size(116.dp), stroke = 12.dp) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("$pct%", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Display)
+                                Text("utilidad", color = Color.White.copy(alpha = 0.6f), fontSize = 10.sp)
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            LegendRow(Brand.Cost, if (f.isResale) "Costo + gastos" else "Costos y gastos", f.barCost)
+                            if (f.barTax > 0.0) LegendRow(Brand.Tax, "Impuestos", f.barTax)
+                            LegendRow(Brand.Gold, "Utilidad", f.barProfit)
+                        }
+                    }
+                }
+            }
             item {
                 SectionCard(null, "Datos generales", null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -452,7 +626,7 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
             }
             if (!f.isResale) {
                 item {
-                    SectionCard("1", "Gasto material", f.f1.money()) {
+                    SectionCard("1", "Gasto material", f.f1.money(), done = f.f1 > 0.0) {
                         LinesBlock("1.1 Materiales y materias primas", f.materials, "Norma", "Precio", true) { onChange(f.copy(materials = it)) }
                         LinesBlock("1.1 Insumos (agujas, hilos y otros)", f.inputs, "Norma", "Precio", true) { onChange(f.copy(inputs = it)) }
                         LinesBlock("1.2 Combustibles y lubricantes", f.fuels, "Litros", "Precio", true) { onChange(f.copy(fuels = it)) }
@@ -461,45 +635,45 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                     }
                 }
                 item {
-                    SectionCard("2", "Salario directo o retribución directa", f.f2.money()) {
+                    SectionCard("2", "Salario directo o retribución directa", f.f2.money(), done = f.f2 > 0.0) {
                         SalaryBlock(null, f.labor) { onChange(f.copy(labor = it)) }
                     }
                 }
                 item {
-                    SectionCard("3", "Otros gastos directos", f.f3.money(), startExpanded = false) {
+                    SectionCard("3", "Otros gastos directos", f.f3.money(), startExpanded = false, done = f.f3 > 0.0) {
                         Field("3.1 Depreciación de activos fijos directos a la producción", f.depDirect, { onChange(f.copy(depDirect = it)) }, number = true)
                         Field("3.2 Mantenimientos y reparaciones", f.maintDirect, { onChange(f.copy(maintDirect = it)) }, number = true)
                         Field("3.3 Amortización de activos fijos intangibles", f.amortIntang, { onChange(f.copy(amortIntang = it)) }, number = true)
                     }
                 }
                 item {
-                    SectionCard("4", "Gastos asociados a la producción", f.f4.money(), startExpanded = false) {
+                    SectionCard("4", "Gastos asociados a la producción", f.f4.money(), startExpanded = false, done = f.f4 > 0.0) {
                         SalaryBlock("4.1 Salarios", f.assocSalaries) { onChange(f.copy(assocSalaries = it)) }
                         Field("4.2 Depreciación de activos fijos asociados", f.depAssoc, { onChange(f.copy(depAssoc = it)) }, number = true)
                         Field("4.3 Mantenimientos y reparaciones", f.maintAssoc, { onChange(f.copy(maintAssoc = it)) }, number = true)
                     }
                 }
                 item {
-                    SectionCard("6", "Gastos generales y de administración", f.f6.money(), startExpanded = false) {
+                    SectionCard("6", "Gastos generales y de administración", f.f6.money(), startExpanded = false, done = f.f6 > 0.0) {
                         SalaryBlock("6.1 Salarios", f.adminSalaries) { onChange(f.copy(adminSalaries = it)) }
                         Field("Otros gastos generales y de administración", f.adminOther, { onChange(f.copy(adminOther = it)) }, number = true)
                     }
                 }
                 item {
-                    SectionCard("7", "Gastos de distribución y venta", f.f7.money(), startExpanded = false) {
+                    SectionCard("7", "Gastos de distribución y venta", f.f7.money(), startExpanded = false, done = f.f7 > 0.0) {
                         SalaryBlock("7.1 Salarios", f.distSalaries) { onChange(f.copy(distSalaries = it)) }
                         Field("Otros gastos de distribución y venta", f.distOther, { onChange(f.copy(distOther = it)) }, number = true)
                     }
                 }
                 item {
-                    SectionCard("8", "Gastos financieros", (f.f8 + f.f9).money(), startExpanded = false) {
+                    SectionCard("8", "Gastos financieros", (f.f8 + f.f9).money(), startExpanded = false, done = (f.f8 + f.f9) > 0.0) {
                         Field("8.1 Comisiones bancarias", f.bankFees, { onChange(f.copy(bankFees = it)) }, number = true)
                         Field("8.2 Primas del seguro", f.insurance, { onChange(f.copy(insurance = it)) }, number = true)
                         Field("9 Gastos por financiamiento entregado a la OSDE", f.osde, { onChange(f.copy(osde = it)) }, number = true)
                     }
                 }
                 item {
-                    SectionCard("10", "Gastos tributarios", f.f10.money(), startExpanded = false) {
+                    SectionCard("10", "Gastos tributarios", f.f10.money(), startExpanded = false, done = f.f10 > 0.0) {
                         Text(
                             "Se calculan sobre los salarios de las filas 2, 4.1, 6.1 y 7.1 (base: ${f.salaryBase.money()}). Las tasas del modelo son editables.",
                             style = MaterialTheme.typography.bodySmall,
@@ -513,7 +687,7 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                     }
                 }
                 item {
-                    SectionCard("$", "Precio y utilidad", f.shown?.money()) {
+                    SectionCard("$", "Precio y utilidad", f.shown?.money(), done = (f.shown ?: 0.0) > 0.0) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = f.priceMode == "rate",
@@ -571,7 +745,7 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                 }
             } else {
                 item {
-                    SectionCard("1", "Costo de la mercancía (por unidad)", f.resaleCost.money()) {
+                    SectionCard("1", "Costo de la mercancía (por unidad)", f.resaleCost.money(), done = f.resaleCost > 0.0) {
                         Text(
                             "Los productos listos para la venta no llevan ficha de costos y gastos. Guarda la factura de compra como respaldo.",
                             style = MaterialTheme.typography.bodySmall,
@@ -583,7 +757,7 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                     }
                 }
                 item {
-                    SectionCard("2", "Margen y precio", f.shown?.money()) {
+                    SectionCard("2", "Margen y precio", f.shown?.money(), done = (f.shown ?: 0.0) > 0.0) {
                         Text(
                             "Margen comercial autorizado en tu territorio, aplicado sobre costo + gastos",
                             style = MaterialTheme.typography.labelLarge,
@@ -621,6 +795,33 @@ fun EditorScreen(f: Ficha, onChange: (Ficha) -> Unit, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+        }
+    }
+}
+
+// ───────────────────────── Navegación rápida ─────────────────────────
+
+@Composable
+private fun NavChips(items: List<Pair<String, Int>>, current: Int, onPick: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items.forEach { (label, idx) ->
+            val sel = idx == current
+            val bg by animateColorAsState(
+                if (sel) Brand.Gold else glassFieldColor(), tween(220), label = "chipBg"
+            )
+            Surface(onClick = { onPick(idx) }, shape = RoundedCornerShape(50), color = bg) {
+                Text(
+                    label,
+                    Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    fontSize = 13.sp,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (sel) Brand.Ink else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -717,8 +918,9 @@ private fun LineCard(
     onDelete: () -> Unit
 ) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -775,8 +977,9 @@ private fun SalaryBlock(subtitle: String?, lines: List<SalaryLine>, onChange: (L
 @Composable
 private fun SalaryCard(l: SalaryLine, onChange: (SalaryLine) -> Unit, onDelete: () -> Unit) {
     Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -806,6 +1009,18 @@ private fun SalaryCard(l: SalaryLine, onChange: (SalaryLine) -> Unit, onDelete: 
 }
 
 // ───────────────────────── Avisos y resumen ─────────────────────────
+
+@Composable
+private fun LegendRow(color: Color, label: String, value: Double) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(color, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+            Text(value.money(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+        }
+    }
+}
 
 @Composable
 private fun NoticeCard(text: String, warning: Boolean) {
@@ -867,17 +1082,12 @@ private fun StateAlert(f: Ficha) {
 @Composable
 private fun PriceSummary(f: Ficha) {
     val on = Color.White
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brand.hero)) {
-        Canvas(Modifier.matchParentSize()) {
-            drawCircle(Color.White.copy(alpha = 0.05f), size.width * 0.55f, Offset(size.width, -size.height * 0.05f))
-            drawCircle(Brand.Gold.copy(alpha = 0.10f), size.width * 0.35f, Offset(size.width * 0.05f, size.height * 1.02f))
-        }
-        Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                if (f.isResale) "PRECIO DE VENTA" else "PRECIO O TARIFA UNITARIO AJUSTADO (FILA 15)",
-                color = Brand.Gold, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold
-            )
-            Text(f.shown?.money() ?: "—", color = Brand.GoldLight, style = MaterialTheme.typography.headlineLarge)
+    HeroSurface(spacing = 8.dp) {
+        Text(
+            if (f.isResale) "PRECIO DE VENTA" else "PRECIO O TARIFA UNITARIO AJUSTADO (FILA 15)",
+            color = Brand.Gold, fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold
+        )
+        MoneyText(f.shown, 38.sp, Brand.GoldLight)
             HorizontalDivider(color = on.copy(alpha = 0.2f))
             if (f.isResale) {
                 Kv("Costo + gastos", f.resaleCost.money(), on)
@@ -901,7 +1111,6 @@ private fun PriceSummary(f: Ficha) {
                 Kv("14 Precio o tarifa", f.price?.money() ?: "—", on)
                 f.lotValue?.let { Kv("Valor de la producción (precio × U.F.)", it.money(), on) }
             }
-        }
     }
 }
 
@@ -913,44 +1122,57 @@ fun SectionCard(
     title: String,
     trailing: String?,
     startExpanded: Boolean = true,
+    done: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by remember { mutableStateOf(startExpanded) }
+    val rot by animateFloatAsState(if (expanded) 180f else 0f, tween(260), label = "chevron")
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(26.dp),
+        colors = glassCardColors(),
+        elevation = glassElevation(),
+        border = glassBorder()
     ) {
         Column {
             Row(
                 Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val prim = MaterialTheme.colorScheme.primary
                 Box(
-                    Modifier.size(32.dp).background(Brand.badge, CircleShape),
+                    Modifier.size(32.dp).background(
+                        if (done) prim.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                        RoundedCornerShape(11.dp)
+                    ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (number != null) {
-                        Text(number, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (done && number != null) {
+                        Icon(Icons.Default.Check, null, Modifier.size(17.dp), tint = prim)
+                    } else if (number != null) {
+                        Text(number, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, fontFamily = Display)
                     } else {
-                        Icon(Icons.Default.Create, null, Modifier.size(16.dp), tint = Color.White)
+                        Icon(Icons.Default.Create, null, Modifier.size(16.dp), tint = prim)
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 if (trailing != null) {
-                    Text(
-                        trailing,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.width(4.dp))
+                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)) {
+                        Text(
+                            trailing,
+                            Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
                 }
                 Icon(
-                    if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    Icons.Default.KeyboardArrowDown,
                     contentDescription = if (expanded) "Contraer" else "Expandir",
+                    modifier = Modifier.rotate(rot),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1005,11 +1227,13 @@ fun Field(
         modifier = modifier,
         singleLine = singleLine,
         minLines = minLines,
-        shape = MaterialTheme.shapes.small,
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            focusedContainerColor = glassFieldColor(),
+            unfocusedContainerColor = glassFieldColor(),
+            unfocusedBorderColor = Color.Transparent,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            focusedLabelColor = MaterialTheme.colorScheme.primary
         ),
         keyboardOptions = KeyboardOptions(
             keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text,

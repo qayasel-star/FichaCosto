@@ -1,11 +1,15 @@
 package com.fichacosto.app
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -14,6 +18,21 @@ import java.util.Locale
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val fichas = mutableStateListOf<Ficha>()
     var currentId by mutableStateOf<String?>(null)
+
+    private val prefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
+
+    /** "system", "light" o "dark". */
+    var themeMode by mutableStateOf(prefs.getString("theme", "system") ?: "system")
+        private set
+
+    fun cycleTheme() {
+        themeMode = when (themeMode) {
+            "system" -> "light"
+            "light" -> "dark"
+            else -> "system"
+        }
+        prefs.edit().putString("theme", themeMode).apply()
+    }
 
     init { fichas.addAll(Storage.load(app)) }
 
@@ -31,6 +50,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fichas.add(0, f)
         currentId = f.id
         persist()
+    }
+
+    /** Cierra la ficha abierta; si no tiene datos, la elimina tras la animación de salida. */
+    fun closeCurrent() {
+        val id = currentId ?: return
+        val blank = fichas.firstOrNull { it.id == id }?.isBlank == true
+        currentId = null
+        if (blank) viewModelScope.launch {
+            delay(500)
+            fichas.removeAll { it.id == id }
+            persist()
+        }
     }
 
     fun duplicate(id: String) {

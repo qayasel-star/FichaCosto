@@ -107,7 +107,7 @@ fun WelcomeScreen(onFinished: () -> Unit) {
         launch { delay(1500); title.animateTo(1f, tween(1100, easing = LinearOutSlowInEasing)) }
         launch { delay(2200); sub.animateTo(1f, tween(700)) }
         launch { delay(300); bar.animateTo(1f, tween(3600, easing = LinearEasing)) }
-        delay(4400)
+        delay(4200)
         finish()
     }
 
@@ -124,7 +124,7 @@ fun WelcomeScreen(onFinished: () -> Unit) {
     )
     val particles = remember {
         val r = Random(11)
-        List(32) { Particle(r.nextFloat(), 1f + r.nextFloat() * 2.2f, 1 + r.nextInt(2), r.nextFloat()) }
+        List(22) { Particle(r.nextFloat(), 1f + r.nextFloat() * 2.2f, 1 + r.nextInt(2), r.nextFloat()) }
     }
 
     Box(
@@ -143,12 +143,18 @@ fun WelcomeScreen(onFinished: () -> Unit) {
             )
             val c2 = Offset(size.width * (0.85f - 0.45f * drift), size.height * 0.78f)
             drawCircle(
-                brush = Brush.radialGradient(listOf(Brand.Gold.copy(alpha = 0.16f * a), Color.Transparent), center = c2, radius = size.width * 0.8f),
+                brush = Brush.radialGradient(listOf(Color(0xFF2DD4BF).copy(alpha = 0.12f * a), Color.Transparent), center = c2, radius = size.width * 0.8f),
                 radius = size.width * 0.8f, center = c2
+            )
+            drawRect(
+                Brush.radialGradient(
+                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f * a)),
+                    center = center, radius = size.maxDimension * 0.78f
+                )
             )
             particles.forEach { p ->
                 val yf = (rise * p.speed + p.phase) % 1f
-                val alpha = (sin(PI * yf).toFloat() * 0.55f) * a
+                val alpha = (sin(PI * yf).toFloat() * 0.38f) * a
                 drawCircle(
                     Color.White.copy(alpha = alpha),
                     radius = p.size.dp.toPx() * 0.6f,
@@ -165,7 +171,7 @@ fun WelcomeScreen(onFinished: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Canvas(Modifier.size(200.dp)) {
+            Canvas(Modifier.size(224.dp)) {
                 val s = size.width / 108f
                 drawCircle(
                     brush = Brush.radialGradient(listOf(Brand.Gold.copy(alpha = 0.22f * fill.value), Color.Transparent), center = center, radius = size.width * 0.8f),
@@ -189,8 +195,8 @@ fun WelcomeScreen(onFinished: () -> Unit) {
                 pm.getSegment(0f, pm.length * draw.value, seg, true)
                 drawPath(
                     seg,
-                    Brush.linearGradient(listOf(Brand.GoldLight, Color.White), start = Offset(l, t), end = Offset(r, b)),
-                    style = Stroke(width = 2.6f * s, cap = StrokeCap.Round)
+                    Brush.linearGradient(listOf(Brand.GoldLight, Brand.Gold, Brand.GoldLight), start = Offset(l, t), end = Offset(r, b)),
+                    style = Stroke(width = 1.9f * s, cap = StrokeCap.Round)
                 )
                 // Renglones
                 val x0 = 33f * s
@@ -224,6 +230,18 @@ fun WelcomeScreen(onFinished: () -> Unit) {
                     radius = rc, center = cc
                 )
                 drawCircle(Color.White.copy(alpha = 0.35f), radius = rc * 0.82f, center = cc, style = Stroke(1.2f * s))
+                // Rayo anamórfico al cruzar el destello
+                val st = sin(PI * shine.value).toFloat()
+                if (st > 0.01f) {
+                    drawRect(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, Brand.GoldLight.copy(alpha = 0.6f * st), Color.Transparent),
+                            startX = -size.width * 0.6f, endX = size.width * 1.6f
+                        ),
+                        topLeft = Offset(-size.width * 0.6f, cc.y - 0.6f * s),
+                        size = Size(size.width * 2.2f, 1.2f * s)
+                    )
+                }
                 // Verificación que se dibuja
                 val cp = Path().apply {
                     moveTo(61f * s, 74f * s); lineTo(67.5f * s, 80.5f * s); lineTo(79f * s, 67f * s)
@@ -245,6 +263,7 @@ fun WelcomeScreen(onFinished: () -> Unit) {
                         ch.toString(),
                         color = Color.White,
                         fontSize = 24.sp,
+                        fontFamily = Display,
                         fontWeight = FontWeight.Light,
                         letterSpacing = 6.sp,
                         modifier = Modifier.graphicsLayer {

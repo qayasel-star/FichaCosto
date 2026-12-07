@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -40,31 +41,40 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
         setContent {
-            FichaTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root(vm) }
+            val dark = when (vm.themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> isSystemInDarkTheme()
+            }
+            FichaTheme(dark) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root(vm, dark) }
             }
         }
     }
 }
 
 @Composable
-fun Root(vm: MainViewModel) {
+fun Root(vm: MainViewModel, dark: Boolean) {
     var showSplash by rememberSaveable { mutableStateOf(true) }
     val activity = LocalContext.current as? ComponentActivity
 
     // Barras del sistema claras u oscuras según la pantalla visible
-    LaunchedEffect(showSplash) {
+    LaunchedEffect(showSplash, dark) {
         if (showSplash) {
             activity?.enableEdgeToEdge(
                 statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
                 navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
             )
         } else {
-            activity?.enableEdgeToEdge()
+            activity?.enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark },
+                navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark }
+            )
         }
     }
 
     Box(Modifier.fillMaxSize()) {
+        TechBackdrop(dark)
         App(vm)
         AnimatedVisibility(
             visible = showSplash,
@@ -77,7 +87,7 @@ fun Root(vm: MainViewModel) {
 
 @Composable
 fun App(vm: MainViewModel) {
-    BackHandler(enabled = vm.currentId != null) { vm.currentId = null }
+    BackHandler(enabled = vm.currentId != null) { vm.closeCurrent() }
     AnimatedContent(
         targetState = vm.currentId,
         transitionSpec = {
@@ -93,6 +103,6 @@ fun App(vm: MainViewModel) {
     ) { id ->
         val f = vm.fichas.firstOrNull { it.id == id }
         if (f == null) ListScreen(vm)
-        else EditorScreen(f, onChange = { vm.update(it) }, onBack = { vm.currentId = null })
+        else EditorScreen(f, onChange = { vm.update(it) }, onBack = { vm.closeCurrent() })
     }
 }

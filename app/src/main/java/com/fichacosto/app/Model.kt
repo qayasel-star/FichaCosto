@@ -11,6 +11,12 @@ import java.util.UUID
 
 fun String.toNum(): Double? = trim().replace(',', '.').toDoubleOrNull()
 fun Double.money(): String = String.format(Locale.getDefault(), "%,.2f", this)
+fun Double.moneyParts(): Pair<String, String> {
+    val s = money()
+    val sep = java.text.DecimalFormatSymbols.getInstance().decimalSeparator
+    val i = s.lastIndexOf(sep)
+    return if (i < 0) s to "" else s.substring(0, i) to s.substring(i)
+}
 fun Double.num2(): String = String.format(Locale.getDefault(), "%.2f", this)
 private fun n(s: String): Double = s.toNum() ?: 0.0
 private fun pct(s: String): Double = (s.toNum() ?: 0.0) / 100.0
@@ -229,6 +235,28 @@ data class Ficha(
 
     val qty: Double? get() = qtyProduced.toNum()?.takeIf { it > 0.0 }
     val lotValue: Double? get() = qty?.let { q -> unitPrice?.let { it * q } }
+
+    // ── Composición del precio (para las barras) ──
+    val barCost: Double get() = if (isResale) resaleCost else cg0
+    val barTax: Double get() = if (isResale) ((resaleFinal ?: 0.0) - (resaleNet ?: 0.0)) else t104
+    val barProfit: Double get() = profit ?: 0.0
+
+    /** Avance de la ficha (0 a 1) según los datos clave ya completados. */
+    val completeness: Float
+        get() {
+            val checks = if (isResale) {
+                listOf(product.isNotBlank(), resaleCost > 0.0, margin.isNotBlank(), (shown ?: 0.0) > 0.0, invoice.isNotBlank())
+            } else {
+                listOf(product.isNotBlank(), entity.isNotBlank(), f1 > 0.0, f2 > 0.0, (shown ?: 0.0) > 0.0, madeBy.isNotBlank())
+            }
+            return checks.count { it }.toFloat() / checks.size
+        }
+
+    /** Ficha recién creada y sin datos: se descarta al salir. */
+    val isBlank: Boolean
+        get() = product.isBlank() && entity.isBlank() && notes.isBlank() && qtyProduced.isBlank() &&
+            buyCost.isBlank() && buyExp.isBlank() && manualPrice.isBlank() &&
+            costosYGastos == 0.0 && resaleCost == 0.0
 
     // ── Tope municipal ──
     val capValue: Double? get() = cap.toNum()
